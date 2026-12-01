@@ -24,9 +24,9 @@
     .refresh-btn { background: #fff; border: 1px solid var(--border); padding: 6px 12px; border-radius: 6px; font-size: 0.85rem; cursor: pointer; color: var(--text); }
     .refresh-btn:active { background: #f1f5f9; }
     
-    /* 雙下拉式選單篩選區 */
-    .filter-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
-    @media (max-width: 520px) { .filter-grid { grid-template-columns: 1fr; } }
+    /* 三下拉式選單篩選區 */
+    .filter-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+    @media (max-width: 640px) { .filter-grid { grid-template-columns: 1fr; } }
     .filter-group label { display: block; font-size: 0.78rem; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
     .select-box { width: 100%; padding: 11px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 0.95rem; background: #fff; color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,0.03); cursor: pointer; }
     .select-box:focus { outline: 2px solid var(--primary); border-color: transparent; }
@@ -60,18 +60,24 @@
       </div>
     </header>
 
-    <!-- 雙下拉式選單 -->
+    <!-- 三個獨立下拉式選單：卡片 / 消費分類 / 通路關鍵字 -->
     <div class="filter-grid">
       <div class="filter-group">
         <label for="cardSelect">💳 選擇卡片</label>
-        <select id="cardSelect" class="select-box" onchange="onCardChange()">
+        <select id="cardSelect" class="select-box" onchange="onFilterChange('card')">
           <option value="ALL">全部卡片</option>
         </select>
       </div>
       <div class="filter-group">
-        <label for="keywordSelect">🔍 選擇分類 / 通路關鍵字</label>
-        <select id="keywordSelect" class="select-box" onchange="renderCards()">
-          <option value="ALL">全部通路與分類</option>
+        <label for="categorySelect">📂 選擇消費分類</label>
+        <select id="categorySelect" class="select-box" onchange="onFilterChange('category')">
+          <option value="ALL">全部分類</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="keywordSelect">🏪 選擇通路關鍵字</label>
+        <select id="keywordSelect" class="select-box" onchange="onFilterChange('keyword')">
+          <option value="ALL">全部通路關鍵字</option>
         </select>
       </div>
     </div>
@@ -90,7 +96,7 @@
 
     let allCards = [];
 
-    // 預設熱門通路關鍵字群組（會自動對照試算表內容，有出現才顯示）
+    // 獨立通路關鍵字群組（會自動對照試算表內容，有出現才顯示）
     const PRESET_KEYWORDS = [
       { label: '7-ELEVEN / 全家超商', terms: ['7-11', '7-eleven', '全家', '超商'] },
       { label: 'LINE Pay / 行動支付', terms: ['line pay', '台新pay', 'icash pay', '全盈', '行動支付', 'twqr'] },
@@ -163,6 +169,7 @@
         });
 
         populateCardDropdown();
+        populateCategoryDropdown();
         populateKeywordDropdown();
         renderCards();
       } catch (e) {
@@ -181,16 +188,34 @@
       if (cardNames.includes(prevVal)) cardSelect.value = prevVal;
     }
 
-    function populateKeywordDropdown() {
+    function populateCategoryDropdown() {
       const selectedCard = document.getElementById('cardSelect').value;
-      const keywordSelect = document.getElementById('keywordSelect');
-      const prevVal = keywordSelect.value;
+      const categorySelect = document.getElementById('categorySelect');
+      const prevVal = categorySelect.value;
 
       const scopedCards = selectedCard === 'ALL'
         ? allCards
         : allCards.filter(c => c['卡片名稱'] === selectedCard);
 
       const categories = [...new Set(scopedCards.map(c => c['消費分類']).filter(Boolean))];
+      categorySelect.innerHTML = `<option value="ALL">全部分類（共 ${categories.length} 類）</option>` +
+        categories.map(cat => `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`).join('');
+
+      categorySelect.value = categories.includes(prevVal) ? prevVal : 'ALL';
+    }
+
+    function populateKeywordDropdown() {
+      const selectedCard = document.getElementById('cardSelect').value;
+      const selectedCat = document.getElementById('categorySelect').value;
+      const keywordSelect = document.getElementById('keywordSelect');
+      const prevVal = keywordSelect.value;
+
+      const scopedCards = allCards.filter(c => {
+        const matchCard = selectedCard === 'ALL' || c['卡片名稱'] === selectedCard;
+        const matchCat = selectedCat === 'ALL' || c['消費分類'] === selectedCat;
+        return matchCard && matchCat;
+      });
+
       const availablePresets = PRESET_KEYWORDS.filter(preset =>
         scopedCards.some(c => {
           const text = Object.values(c).join(' ').toLowerCase();
@@ -198,37 +223,35 @@
         })
       );
 
-      let html = `<option value="ALL">全部通路與分類</option>`;
-      if (categories.length > 0) {
-        html += `<optgroup label="📂 依消費分類篩選">` +
-          categories.map(cat => `<option value="CAT:${escapeHtml(cat)}">${escapeHtml(cat)}</option>`).join('') +
-          `</optgroup>`;
-      }
-      if (availablePresets.length > 0) {
-        html += `<optgroup label="🏪 依熱門通路關鍵字篩選">` +
-          availablePresets.map((p, idx) => `<option value="KEY:${escapeHtml(p.label)}">${escapeHtml(p.label)}</option>`).join('') +
-          `</optgroup>`;
-      }
+      keywordSelect.innerHTML = `<option value="ALL">全部通路關鍵字</option>` +
+        availablePresets.map(p => `<option value="${escapeHtml(p.label)}">${escapeHtml(p.label)}</option>`).join('');
 
-      keywordSelect.innerHTML = html;
       const allOptions = Array.from(keywordSelect.options).map(o => o.value);
       keywordSelect.value = allOptions.includes(prevVal) ? prevVal : 'ALL';
     }
 
-    function onCardChange() {
-      populateKeywordDropdown();
+    function onFilterChange(source) {
+      if (source === 'card') {
+        populateCategoryDropdown();
+        populateKeywordDropdown();
+      } else if (source === 'category') {
+        populateKeywordDropdown();
+      }
       renderCards();
     }
 
     function resetFilters() {
       document.getElementById('cardSelect').value = 'ALL';
+      populateCategoryDropdown();
       populateKeywordDropdown();
+      document.getElementById('categorySelect').value = 'ALL';
       document.getElementById('keywordSelect').value = 'ALL';
       renderCards();
     }
 
     function renderCards() {
       const selectedCard = document.getElementById('cardSelect').value;
+      const selectedCat = document.getElementById('categorySelect').value;
       const selectedKey = document.getElementById('keywordSelect').value;
       const listEl = document.getElementById('cardList');
       const resultBar = document.getElementById('resultBar');
@@ -236,21 +259,14 @@
 
       const filtered = allCards.filter(c => {
         const matchCard = selectedCard === 'ALL' || c['卡片名稱'] === selectedCard;
-        if (!matchCard) return false;
+        const matchCat = selectedCat === 'ALL' || c['消費分類'] === selectedCat;
+        if (!matchCard || !matchCat) return false;
 
         if (selectedKey === 'ALL') return true;
-        if (selectedKey.startsWith('CAT:')) {
-          const targetCat = selectedKey.slice(4);
-          return c['消費分類'] === targetCat;
-        }
-        if (selectedKey.startsWith('KEY:')) {
-          const label = selectedKey.slice(4);
-          const preset = PRESET_KEYWORDS.find(p => p.label === label);
-          if (!preset) return true;
-          const fullText = Object.values(c).join(' ').toLowerCase();
-          return preset.terms.some(t => fullText.includes(t));
-        }
-        return true;
+        const preset = PRESET_KEYWORDS.find(p => p.label === selectedKey);
+        if (!preset) return true;
+        const fullText = Object.values(c).join(' ').toLowerCase();
+        return preset.terms.some(t => fullText.includes(t));
       });
 
       resultBar.style.display = 'flex';
