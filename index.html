@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>💳 刷卡優惠速查 </title>
+  <title>💳 刷卡優惠速查</title>
   <style>
     :root {
       --primary: #0f766e;
@@ -45,7 +45,7 @@
     .meta-item strong { color: var(--text); }
     .condition-note { margin-top: 8px; font-size: 0.85rem; color: var(--accent); background: #fffbeb; padding: 6px 10px; border-radius: 6px; border-left: 3px solid var(--accent); }
     
-    .status { text-align: center; color: var(--muted); padding: 40px 0; font-size: 0.95rem; }
+    .status { text-align: center; color: var(--muted); padding: 40px 16px; font-size: 0.95rem; }
   </style>
 </head>
 <body>
@@ -62,7 +62,6 @@
   </div>
 
   <script>
-    // 👇 請把下方引號內的網址，替換成你 Google 試算表「發布到網路」產生的 CSV 網址
     const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTiYf3UXm6htuwjlA_dIg8eZgtaC4YZwCuLoE9G5M6W_uXvhX9rGZRw-w_16_miHdv_QqRMm1SoMMLc/pub?gid=0&single=true&output=csv';
 
     let allCards = [];
@@ -104,16 +103,21 @@
       }
       listEl.innerHTML = '<div class="status">載入最新優惠中...</div>';
       try {
-        // 加上時間戳避免瀏覽器抓到舊快取
-        const res = await fetch(`${SHEET_CSV_URL}&t=${Date.now()}`);
+        const res = await fetch(SHEET_CSV_URL, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP 狀態碼 ${res.status}`);
+        
         const csvText = await res.text();
+        if (csvText.trim().startsWith('<!DOCTYPE') || csvText.trim().startsWith('<html')) {
+          throw new Error('回傳內容為網頁而非 CSV，請確認試算表已正確「發布到網路」為 CSV 格式');
+        }
+
         const rows = parseCSV(csvText);
         if (rows.length < 2) {
           listEl.innerHTML = '<div class="status">試算表內目前沒有資料，請先新增幾張信用卡吧！</div>';
           return;
         }
 
-        const headers = rows[0];
+        const headers = rows[0].map(h => h.replace(/^\uFEFF/, '').trim());
         allCards = rows.slice(1).map(r => {
           const obj = {};
           headers.forEach((h, idx) => obj[h] = r[idx] || '');
@@ -123,7 +127,7 @@
         renderTabs();
         renderCards();
       } catch (e) {
-        listEl.innerHTML = '<div class="status">❌ 讀取失敗，請確認試算表已設定「發布到網路」且格式為 CSV。</div>';
+        listEl.innerHTML = `<div class="status">❌ 讀取失敗（原因：${escapeHtml(e.message)}）<br><small>請確認是透過 GitHub Pages 網址開啟，且試算表已發布為 CSV。</small></div>`;
       }
     }
 
@@ -131,7 +135,7 @@
       const categories = ['全部', ...new Set(allCards.map(c => c['消費分類']).filter(Boolean))];
       const tabsEl = document.getElementById('categoryTabs');
       tabsEl.innerHTML = categories.map(cat => `
-        <button class="tab-btn ${cat === selectedCategory ? 'active' : ''}" onclick="selectCategory('${cat}')">${cat}</button>
+        <button class="tab-btn ${cat === selectedCategory ? 'active' : ''}" onclick="selectCategory('${escapeHtml(cat)}')">${escapeHtml(cat)}</button>
       `).join('');
     }
 
@@ -157,7 +161,7 @@
         return;
       }
 
-      listEl.innerHTML = filtered.map(c =F> `
+      listEl.innerHTML = filtered.map(c => `
         <div class="card">
           <div class="card-top">
             <div>
