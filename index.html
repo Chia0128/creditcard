@@ -20,24 +20,27 @@
     .container { max-width: 760px; margin: 0 auto; }
     header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
     h1 { font-size: 1.35rem; margin: 0; color: #0f172a; }
+    .header-actions { display: flex; gap: 8px; }
     .refresh-btn { background: #fff; border: 1px solid var(--border); padding: 6px 12px; border-radius: 6px; font-size: 0.85rem; cursor: pointer; color: var(--text); }
     .refresh-btn:active { background: #f1f5f9; }
     
-    /* 搜尋框 */
-    .search-input { width: 100%; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; font-size: 1rem; margin-bottom: 12px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.03); }
-    .search-input:focus { outline: 2px solid var(--primary); border-color: transparent; }
+    /* 雙下拉式選單篩選區 */
+    .filter-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    @media (max-width: 520px) { .filter-grid { grid-template-columns: 1fr; } }
+    .filter-group label { display: block; font-size: 0.78rem; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+    .select-box { width: 100%; padding: 11px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 0.95rem; background: #fff; color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,0.03); cursor: pointer; }
+    .select-box:focus { outline: 2px solid var(--primary); border-color: transparent; }
 
-    /* 分類按鈕列 */
-    .tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 14px; -webkit-overflow-scrolling: touch; }
-    .tab-btn { background: #fff; border: 1px solid var(--border); color: var(--muted); padding: 6px 14px; border-radius: 20px; font-size: 0.88rem; white-space: nowrap; cursor: pointer; font-weight: 600; }
-    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    /* 結果統計列 */
+    .result-bar { display: flex; justify-content: space-between; align-items: center; font-size: 0.82rem; color: var(--muted); margin-bottom: 10px; padding: 0 2px; }
+    .reset-link { color: var(--primary); font-weight: 600; cursor: pointer; background: none; border: none; padding: 0; font-size: 0.82rem; }
 
     /* 卡片樣式 */
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.02); }
     .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
     .card-name { font-size: 1.1rem; font-weight: 700; color: #0f172a; }
     .cat-badge { display: inline-block; background: #f1f5f9; color: var(--muted); font-size: 0.75rem; padding: 2px 8px; border-radius: 4px; margin-top: 4px; font-weight: 600; }
-    .rate-box { background: var(--primary-light); color: var(--primary); font-weight: 800; font-size: 1.15rem; padding: 4px 10px; border-radius: 8px; white-space: nowrap; }
+    .rate-box { background: var(--primary-light); color: var(--primary); font-weight: 800; font-size: 1.1rem; padding: 4px 10px; border-radius: 8px; white-space: nowrap; }
     
     .channels { font-size: 0.95rem; font-weight: 600; color: #334155; margin-bottom: 8px; }
     .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: #f8fafc; padding: 10px; border-radius: 8px; font-size: 0.85rem; }
@@ -52,22 +55,57 @@
   <div class="container">
     <header>
       <h1>💳 結帳刷卡優惠速查</h1>
-      <button class="refresh-btn" onclick="loadSheetData()">🔄 更新資料</button>
+      <div class="header-actions">
+        <button class="refresh-btn" onclick="loadSheetData()">🔄 更新資料</button>
+      </div>
     </header>
 
-    <input type="text" id="searchInput" class="search-input" placeholder="🔍 搜尋通路（如：Line Pay、蝦皮、全聯、日本）..." oninput="renderCards()" />
+    <!-- 雙下拉式選單 -->
+    <div class="filter-grid">
+      <div class="filter-group">
+        <label for="cardSelect">💳 選擇卡片</label>
+        <select id="cardSelect" class="select-box" onchange="onCardChange()">
+          <option value="ALL">全部卡片</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="keywordSelect">🔍 選擇分類 / 通路關鍵字</label>
+        <select id="keywordSelect" class="select-box" onchange="renderCards()">
+          <option value="ALL">全部通路與分類</option>
+        </select>
+      </div>
+    </div>
 
-    <div id="categoryTabs" class="tabs"></div>
+    <div id="resultBar" class="result-bar" style="display:none;">
+      <span id="resultCount"></span>
+      <button class="reset-link" onclick="resetFilters()">重設篩選</button>
+    </div>
+
     <div id="cardList"><div class="status">正在從 Google 試算表載入最新優惠...</div></div>
   </div>
 
   <script>
+    // 👇 若有重新「發布到網路」，請將新產生的 CSV 網址貼在下方引號內
     const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTiYf3UXm6htuwjlA_dIg8eZgtaC4YZwCuLoE9G5M6W_uXvhX9rGZRw-w_16_miHdv_QqRMm1SoMMLc/pub?gid=0&single=true&output=csv';
 
     let allCards = [];
-    let selectedCategory = '全部';
 
-    // 解析 CSV（支援欄位內含逗號或換行）
+    // 預設熱門通路關鍵字群組（會自動對照試算表內容，有出現才顯示）
+    const PRESET_KEYWORDS = [
+      { label: '7-ELEVEN / 全家超商', terms: ['7-11', '7-eleven', '全家', '超商'] },
+      { label: 'LINE Pay / 行動支付', terms: ['line pay', '台新pay', 'icash pay', '全盈', '行動支付', 'twqr'] },
+      { label: '星巴克 / 咖啡甜點', terms: ['星巴克', 'mister donut', 'cold stone', '聖娜'] },
+      { label: '全聯 / 萬家福 / 超市量販', terms: ['全聯', '萬家福', '樂家康', '大買家', '唐吉訶德', 'lopia', 'mia c'] },
+      { label: '康是美 / 寶雅 / 屈臣氏藥妝', terms: ['康是美', '寶雅', '屈臣氏', '藥局', '聖德科斯'] },
+      { label: '統一時代 / 夢時代 / 新光三越百貨', terms: ['統一時代', '夢時代', 'dream plaza', '新光三越', '遠東', 'sogo', '漢神', '微風', '101', 'lalaport', 'outlet'] },
+      { label: '蝦皮 / momo / 博客來網購', terms: ['蝦皮', 'momo', '博客來', 'pchome', '酷澎', 'coupang', 'yahoo', '淘寶', 'amazon'] },
+      { label: 'Uber Eats / foodpanda / foodomo 外送', terms: ['uber eats', 'foodpanda', 'foodomo', '外送'] },
+      { label: '中油 / 速邁樂加油充電', terms: ['中油', '速邁樂', '全國加油', 'evoasis', 'evalue', '加油'] },
+      { label: '高鐵 / 臺鐵 / Uber 交通停車', terms: ['高鐵', '臺鐵', 'uber', '停車', '悠遊卡'] },
+      { label: '日本 / 韓國 / 海外消費旅遊', terms: ['日本', '韓國', '海外', '國外', 'agoda', 'klook', 'kkday', '航空'] },
+      { label: 'UNIQLO / IKEA / 居家時尚', terms: ['uniqlo', 'gu', 'zara', 'net', 'ikea', '特力屋', '無印'] }
+    ];
+
     function parseCSV(text) {
       const rows = [];
       let row = [], cell = '', inQuotes = false;
@@ -124,37 +162,99 @@
           return obj;
         });
 
-        renderTabs();
+        populateCardDropdown();
+        populateKeywordDropdown();
         renderCards();
       } catch (e) {
         listEl.innerHTML = `<div class="status">❌ 讀取失敗（原因：${escapeHtml(e.message)}）<br><small>請確認是透過 GitHub Pages 網址開啟，且試算表已發布為 CSV。</small></div>`;
       }
     }
 
-    function renderTabs() {
-      const categories = ['全部', ...new Set(allCards.map(c => c['消費分類']).filter(Boolean))];
-      const tabsEl = document.getElementById('categoryTabs');
-      tabsEl.innerHTML = categories.map(cat => `
-        <button class="tab-btn ${cat === selectedCategory ? 'active' : ''}" onclick="selectCategory('${escapeHtml(cat)}')">${escapeHtml(cat)}</button>
-      `).join('');
+    function populateCardDropdown() {
+      const cardSelect = document.getElementById('cardSelect');
+      const prevVal = cardSelect.value;
+      const cardNames = [...new Set(allCards.map(c => c['卡片名稱']).filter(Boolean))];
+      
+      cardSelect.innerHTML = `<option value="ALL">全部卡片（共 ${cardNames.length} 張）</option>` +
+        cardNames.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+
+      if (cardNames.includes(prevVal)) cardSelect.value = prevVal;
     }
 
-    function selectCategory(cat) {
-      selectedCategory = cat;
-      renderTabs();
+    function populateKeywordDropdown() {
+      const selectedCard = document.getElementById('cardSelect').value;
+      const keywordSelect = document.getElementById('keywordSelect');
+      const prevVal = keywordSelect.value;
+
+      const scopedCards = selectedCard === 'ALL'
+        ? allCards
+        : allCards.filter(c => c['卡片名稱'] === selectedCard);
+
+      const categories = [...new Set(scopedCards.map(c => c['消費分類']).filter(Boolean))];
+      const availablePresets = PRESET_KEYWORDS.filter(preset =>
+        scopedCards.some(c => {
+          const text = Object.values(c).join(' ').toLowerCase();
+          return preset.terms.some(t => text.includes(t));
+        })
+      );
+
+      let html = `<option value="ALL">全部通路與分類</option>`;
+      if (categories.length > 0) {
+        html += `<optgroup label="📂 依消費分類篩選">` +
+          categories.map(cat => `<option value="CAT:${escapeHtml(cat)}">${escapeHtml(cat)}</option>`).join('') +
+          `</optgroup>`;
+      }
+      if (availablePresets.length > 0) {
+        html += `<optgroup label="🏪 依熱門通路關鍵字篩選">` +
+          availablePresets.map((p, idx) => `<option value="KEY:${escapeHtml(p.label)}">${escapeHtml(p.label)}</option>`).join('') +
+          `</optgroup>`;
+      }
+
+      keywordSelect.innerHTML = html;
+      const allOptions = Array.from(keywordSelect.options).map(o => o.value);
+      keywordSelect.value = allOptions.includes(prevVal) ? prevVal : 'ALL';
+    }
+
+    function onCardChange() {
+      populateKeywordDropdown();
+      renderCards();
+    }
+
+    function resetFilters() {
+      document.getElementById('cardSelect').value = 'ALL';
+      populateKeywordDropdown();
+      document.getElementById('keywordSelect').value = 'ALL';
       renderCards();
     }
 
     function renderCards() {
-      const keyword = document.getElementById('searchInput').value.toLowerCase().trim();
+      const selectedCard = document.getElementById('cardSelect').value;
+      const selectedKey = document.getElementById('keywordSelect').value;
       const listEl = document.getElementById('cardList');
+      const resultBar = document.getElementById('resultBar');
+      const resultCount = document.getElementById('resultCount');
 
       const filtered = allCards.filter(c => {
-        const matchCat = selectedCategory === '全部' || c['消費分類'] === selectedCategory;
-        const fullText = Object.values(c).join(' ').toLowerCase();
-        const matchKey = !keyword || fullText.includes(keyword);
-        return matchCat && matchKey;
+        const matchCard = selectedCard === 'ALL' || c['卡片名稱'] === selectedCard;
+        if (!matchCard) return false;
+
+        if (selectedKey === 'ALL') return true;
+        if (selectedKey.startsWith('CAT:')) {
+          const targetCat = selectedKey.slice(4);
+          return c['消費分類'] === targetCat;
+        }
+        if (selectedKey.startsWith('KEY:')) {
+          const label = selectedKey.slice(4);
+          const preset = PRESET_KEYWORDS.find(p => p.label === label);
+          if (!preset) return true;
+          const fullText = Object.values(c).join(' ').toLowerCase();
+          return preset.terms.some(t => fullText.includes(t));
+        }
+        return true;
       });
+
+      resultBar.style.display = 'flex';
+      resultCount.innerText = `共顯示 ${filtered.length} 筆優惠`;
 
       if (filtered.length === 0) {
         listEl.innerHTML = '<div class="status">找不到符合條件的信用卡優惠 💳</div>';
